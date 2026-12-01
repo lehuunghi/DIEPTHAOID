@@ -14,7 +14,7 @@ header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-sr
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Đăng nhập · DIEPTHAO</title>
     <link rel="stylesheet" href="/diepthao-assets/font.css">
-    <link rel="stylesheet" href="/diepthao-assets/theme.css?v=4">
+    <link rel="stylesheet" href="/diepthao-assets/theme.css?v=5">
     <link rel="icon" href="/diepthao-assets/icon.png" type="image/png">
     <script src="/diepthao-assets/login.js?v=4" defer></script>
 </head>
