@@ -31,6 +31,10 @@ if (!$profile || !$account->verified($profile, $attributes)) {
     header('Location: ' . $auth->getLogoutURL($issuer . $base), true, 303);
     exit;
 }
+if ($profile['generation'] === null) {
+    header('Location: /manager.php?require_2fa=1#bao-mat', true, 303);
+    exit;
+}
 
 function h(string|int|null $value): string
 {
@@ -49,8 +53,8 @@ function postFields(string $csrf, string $action, ?string $id = null): void
 function passwordInputs(): void
 {
     echo '<div class="password-fields full">'
-        . '<label>Mật khẩu<input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="72"><small>Ít nhất 6 ký tự.</small></label>'
-        . '<label>Nhập lại mật khẩu<input name="repeat" type="password" autocomplete="new-password" required minlength="6" maxlength="72"></label></div>';
+        . '<label>Mật khẩu<input name="password" type="password" autocomplete="new-password" required minlength="15" maxlength="72"><small>Ít nhất 15 ký tự.</small></label>'
+        . '<label>Nhập lại mật khẩu<input name="repeat" type="password" autocomplete="new-password" required minlength="15" maxlength="72"></label></div>';
 }
 
 function urlLines(?string $value): string

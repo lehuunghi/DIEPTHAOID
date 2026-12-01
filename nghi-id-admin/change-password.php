@@ -87,8 +87,8 @@ $session->setData($scope, 'flash', null, 1);
         <input type="hidden" name="csrf" value="<?=htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8')?>">
         <label>Mật khẩu hiện tại<input name="current" type="password" autocomplete="current-password" required></label>
         <div class="password-fields">
-            <label>Mật khẩu mới<input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="72"><small>Ít nhất 6 ký tự.</small></label>
-            <label>Nhập lại mật khẩu mới<input name="repeat" type="password" autocomplete="new-password" required minlength="6" maxlength="72"></label>
+            <label>Mật khẩu mới<input name="password" type="password" autocomplete="new-password" required minlength="15" maxlength="72"><small>Ít nhất 15 ký tự.</small></label>
+            <label>Nhập lại mật khẩu mới<input name="repeat" type="password" autocomplete="new-password" required minlength="15" maxlength="72"></label>
         </div>
         <button>Lưu mật khẩu</button>
     </form>

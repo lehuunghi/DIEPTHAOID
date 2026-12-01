@@ -100,6 +100,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $account->disableMfa($uid, $profile['generation']);
                 $message = 'Đã tắt xác thực hai lớp.';
                 break;
+            case 'revoke':
+                $account->revokeSessions($uid);
+                $message = 'Đã thu hồi toàn bộ phiên đăng nhập.';
+                break;
             default:
                 throw new DomainException('Thao tác không hợp lệ.');
         }
@@ -173,7 +177,14 @@ $zone = new DateTimeZone('Asia/Ho_Chi_Minh');
         </form>
     </section>
     <section class="panel" id="bao-mat"><h2>Bảo mật</h2>
+        <?php if ($admin && $profile['generation'] === null): ?>
+        <p class="notice">Bật 2FA rồi đăng nhập lại để truy cập trang quản trị.</p>
+        <?php endif; ?>
         <p><a href="/doi-mat-khau/">Đổi mật khẩu</a></p>
+        <details><summary>Đăng xuất khỏi mọi phiên</summary><form method="post" class="mini account-form">
+            <p>Các sản phẩm có kiểm tra phiên với DIEPTHAO ID sẽ yêu cầu đăng nhập lại.</p>
+            <?php formStart($csrf, 'revoke'); currentPassword(); ?><button class="secondary">Thu hồi tất cả phiên</button>
+        </form></details>
         <h3>Xác thực hai lớp (2FA)</h3>
         <?php if ($profile['generation'] !== null): ?>
         <p><span class="status on">Đang bật</span></p>

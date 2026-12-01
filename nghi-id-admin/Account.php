@@ -9,6 +9,8 @@ final class DiepthaoAccount
     {
         $this->store->db->exec('CREATE TABLE IF NOT EXISTS diepthao_profile (
             uid TEXT PRIMARY KEY REFERENCES nghi_users(uid), email TEXT NOT NULL
+        ); CREATE TABLE IF NOT EXISTS diepthao_session_version (
+            uid TEXT PRIMARY KEY REFERENCES nghi_users(uid), version TEXT NOT NULL
         ); CREATE TABLE IF NOT EXISTS diepthao_mfa (
             uid TEXT PRIMARY KEY REFERENCES nghi_users(uid), generation TEXT NOT NULL, secret TEXT NOT NULL,
             last_counter INTEGER NOT NULL
@@ -26,14 +28,28 @@ final class DiepthaoAccount
 
     public function profile(string $uid): array|false
     {
-        return $this->store->query('SELECT u.username, u.display_name, p.email, m.generation
+        return $this->store->query('SELECT u.username, u.display_name, p.email, m.generation, v.version AS session_version
             FROM nghi_users u LEFT JOIN diepthao_profile p ON p.uid = u.uid
-            LEFT JOIN diepthao_mfa m ON m.uid = u.uid WHERE u.uid = ? AND u.enabled = 1', [$uid])->fetch();
+            LEFT JOIN diepthao_mfa m ON m.uid = u.uid LEFT JOIN diepthao_session_version v ON v.uid = u.uid
+            WHERE u.uid = ? AND u.enabled = 1', [$uid])->fetch();
     }
 
     public function verified(array $profile, array $attributes): bool
     {
-        return $profile['generation'] === null || $profile['generation'] === ($attributes['diepthao_mfa'][0] ?? null);
+        return ($profile['session_version'] ?? null) === ($attributes['diepthao_session'][0] ?? null)
+            && ($profile['generation'] === null || $profile['generation'] === ($attributes['diepthao_mfa'][0] ?? null));
+    }
+
+    public function revokeSessions(string $uid): void
+    {
+        $this->store->db->beginTransaction();
+        try {
+            $this->store->revokeUserSessions($uid);
+            $this->store->db->commit();
+        } catch (Throwable $error) {
+            $this->store->db->rollBack();
+            throw $error;
+        }
     }
 
     public function verifyPassword(string $uid, mixed $password): bool
@@ -164,6 +180,7 @@ final class DiepthaoAccount
                 $codes[] = implode('-', str_split($code, 4));
                 $this->store->query('INSERT INTO diepthao_recovery VALUES (?, ?)', [$uid, hash('sha256', $code)]);
             }
+            $this->store->revokeUserSessions($uid);
             $this->store->db->commit();
             return $codes;
         } catch (Throwable $error) {
@@ -174,7 +191,17 @@ final class DiepthaoAccount
 
     public function disableMfa(string $uid, string $generation): void
     {
-        $this->store->query('DELETE FROM diepthao_mfa WHERE uid = ? AND generation = ?', [$uid, $generation]);
+        $this->store->db->beginTransaction();
+        try {
+            if (!$this->store->query('DELETE FROM diepthao_mfa WHERE uid = ? AND generation = ?', [$uid, $generation])->rowCount()) {
+                throw new DomainException('Trạng thái 2FA đã thay đổi. Hãy tải lại trang.');
+            }
+            $this->store->revokeUserSessions($uid);
+            $this->store->db->commit();
+        } catch (Throwable $error) {
+            $this->store->db->rollBack();
+            throw $error;
+        }
     }
 
     public function verifyMfa(string $uid, string $generation, string $submitted): bool

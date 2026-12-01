@@ -63,13 +63,24 @@ final class NghiAdminStore
     public static function password(array $fields): string
     {
         $password = $fields['password'] ?? '';
-        if (!is_string($password) || strlen($password) > 72 || !preg_match('/\A[^\x00\r\n]{6,}\z/u', $password)) {
-            throw new DomainException('Mật khẩu cần ít nhất 6 ký tự và tối đa 72 byte.');
+        if (!is_string($password) || strlen($password) > 72 || !preg_match('/\A[^\x00\r\n]{15,}\z/u', $password)) {
+            throw new DomainException('Mật khẩu cần ít nhất 15 ký tự và tối đa 72 byte.');
         }
         if ($password !== ($fields['repeat'] ?? null)) {
             throw new DomainException('Mật khẩu nhập lại chưa khớp.');
         }
         return password_hash($password, PASSWORD_DEFAULT);
+    }
+
+    // Call inside the transaction that changes the account or its credentials.
+    public function revokeUserSessions(string $uid): void
+    {
+        $this->query('INSERT INTO diepthao_session_version (uid, version) VALUES (?, ?)
+            ON CONFLICT(uid) DO UPDATE SET version = excluded.version', [$uid, bin2hex(random_bytes(16))]);
+        $this->query('UPDATE oidc_refresh_token SET is_revoked = 1 WHERE is_revoked = 0 AND access_token_id IN
+            (SELECT id FROM oidc_access_token WHERE user_id = ?)', [$uid]);
+        $this->query('UPDATE oidc_access_token SET is_revoked = 1 WHERE user_id = ? AND is_revoked = 0', [$uid]);
+        $this->query('UPDATE oidc_auth_code SET is_revoked = 1 WHERE user_id = ? AND is_revoked = 0', [$uid]);
     }
 
     public function changeOwnPassword(string $uid, string $current, array $fields): bool
@@ -89,6 +100,7 @@ final class NghiAdminStore
                 [$hash, $uid, $user['password_hash']]
             )->rowCount() === 1;
             if ($updated) {
+                $this->revokeUserSessions($uid);
                 $this->audit($user['username'], 'user.password.self', $user['username']);
             }
             $this->db->commit();
@@ -187,6 +199,9 @@ final class NghiAdminStore
             'user.toggle' => $this->query('UPDATE nghi_users SET enabled = ? WHERE uid = ?',
                 [(int) !$user['enabled'], $id]),
         };
+        if ($action === 'user.password' || ($action === 'user.toggle' && $user['enabled'])) {
+            $this->revokeUserSessions($id);
+        }
         return $user['username'];
     }
 

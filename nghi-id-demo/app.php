@@ -49,6 +49,31 @@ function makeClient(array $config): OpenIDConnectClient
     return $client;
 }
 
+function accountSessionStatus(string $issuer, array $account): int
+{
+    if (!is_string($account['access_token'] ?? null) || !is_string($account['sub'] ?? null)) {
+        return 401;
+    }
+    $request = curl_init($issuer . '/module.php/oidc/userinfo');
+    curl_setopt_array($request, [
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . $account['access_token']],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 2,
+        CURLOPT_TIMEOUT => 5,
+    ]);
+    $body = curl_exec($request);
+    $status = (int) curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    if ($status === 401 || $status === 403) {
+        return 401;
+    }
+    if ($status !== 200 || !is_string($body)) {
+        return 503;
+    }
+    $claims = json_decode($body, true);
+    return is_string($claims['sub'] ?? null) && hash_equals($account['sub'], $claims['sub']) ? 200 : 401;
+}
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) {
     header('Allow: GET, HEAD, POST');
@@ -107,6 +132,8 @@ if ($route === 'callback') {
         $_SESSION['account'] = [
             'name' => is_string($displayName) && $displayName !== '' ? $displayName : 'Tài khoản Nghi ID',
             'expires' => time() + 1800,
+            'sub' => $sub,
+            'access_token' => $client->getAccessToken(),
         ];
         go('/san-pham.php');
     } catch (Throwable $error) {
@@ -117,6 +144,18 @@ if ($route === 'callback') {
 }
 
 $account = $_SESSION['account'] ?? null;
+if ($route === 'product' && $account) {
+    $status = accountSessionStatus($issuer, $account);
+    if ($status === 503) {
+        http_response_code(503);
+        exit('Đang không kiểm tra được phiên đăng nhập với DIEPTHAO ID. Hãy thử lại.');
+    }
+    if ($status === 401) {
+        unset($_SESSION['account']);
+        $_SESSION['notice'] = 'Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại.';
+        go('/');
+    }
+}
 if ($route === 'product' && !$account) {
     go('/');
 }

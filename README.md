@@ -15,6 +15,7 @@ Dịch vụ đăng nhập một lần (SSO) cho nhiều website, sử dụng PHP
 - Tự cập nhật tên đăng nhập, email hồ sơ và mật khẩu. Trang tài khoản hiển thị 50 lượt xác thực OIDC gần nhất của chính người dùng, theo giờ Việt Nam.
 - Quản trị tài khoản, đăng ký client OIDC, quản lý URL callback, xoay vòng Client secret và xem nhật ký thao tác.
 - Tích hợp sản phẩm bằng Authorization Code và PKCE S256. Website mẫu minh họa luồng chuyển hướng toàn trang.
+- Trang quản trị yêu cầu 2FA. Mật khẩu mới có ít nhất 15 ký tự. Người dùng có thể thu hồi toàn bộ phiên tại **Tài khoản DIEPTHAO → Bảo mật**.
 
 ## Bố cục mã nguồn
 
@@ -24,6 +25,7 @@ Dịch vụ đăng nhập một lần (SSO) cho nhiều website, sử dụng PHP
 | [`diepthao-login-theme/`](diepthao-login-theme/) | Trang `/login`, giao diện SimpleSAMLphp và font Be Vietnam Pro |
 | [`nghi-id-demo/`](nghi-id-demo/) | Ứng dụng PHP mẫu đóng vai trò OIDC client |
 | [`deploy-account.sh`](deploy-account.sh) | Triển khai lớp tài khoản trên bản cài SimpleSAMLphp đã chuẩn bị và kiểm tra trang đăng nhập |
+| [`deploy-security.sh`](deploy-security.sh) | Áp dụng và xác minh chính sách PKCE S256, HSTS và thu hồi phiên trên bản triển khai cPanel có website mẫu |
 
 ## Cài đặt trên cPanel
 
@@ -166,7 +168,7 @@ printf '%s' "$dt_admin_password" | php -r '
 unset dt_admin_password
 ```
 
-Mở `/admin/`, đăng nhập và vào **Tài khoản** để quản lý người dùng. Nhập mật khẩu trực tiếp trên trang ID. Có thể bật TOTP cho tài khoản quản trị tại **Tài khoản DIEPTHAO → Bảo mật** rồi lưu mã dự phòng vào nơi an toàn.
+Mở `/manager.php`, đăng nhập và bật TOTP tại **Tài khoản DIEPTHAO → Bảo mật**. Lưu mã dự phòng vào nơi an toàn, đăng nhập lại với TOTP rồi vào `/admin/` để quản lý người dùng.
 
 ## Thêm một website hoặc dịch vụ mới
 
@@ -186,7 +188,7 @@ Mở `/admin/`, đăng nhập và vào **Tài khoản** để quản lý ngườ
    | Client secret | Giá trị dành cho ứng dụng có backend |
 
 5. Dùng thư viện để kiểm tra callback, `state`, chữ ký, `iss`, `aud`, thời hạn của ID token và `nonce` nếu luồng dùng nonce. Gắn tài khoản nội bộ với cặp `iss` + `sub`. Tên đăng nhập và email hồ sơ có thể thay đổi. Email hồ sơ hiện chưa qua xác minh và không dùng để cấp quyền tự động.
-6. Tạo phiên riêng của website từ kết quả đã xác thực. Thử đăng nhập qua hai sản phẩm trong cùng trình duyệt để xác minh SSO, rồi kiểm tra đăng xuất của từng sản phẩm. Nếu dịch vụ chỉ hỗ trợ SAML, cần xây dựng cấu hình tích hợp SAML riêng.
+6. Tạo phiên riêng của website từ kết quả đã xác thực. Để áp dụng thu hồi tập trung, lưu access token phía máy chủ và kiểm tra tại UserInfo khi truy cập nội dung được bảo vệ. Kiểm tra `sub` trong phản hồi, kết thúc phiên ứng dụng khi token bị từ chối và từ chối phục vụ nội dung bảo vệ khi không thể xác minh phiên. Thử đăng nhập qua hai sản phẩm trong cùng trình duyệt để xác minh SSO, rồi kiểm tra đăng xuất của từng sản phẩm. Nếu dịch vụ chỉ hỗ trợ SAML, cần xây dựng cấu hình tích hợp SAML riêng.
 
 Khi dịch vụ yêu cầu endpoint riêng lẻ, dùng các giá trị `authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`, `jwks_uri` và `end_session_endpoint` trong Discovery JSON của máy chủ đang dùng.
 
@@ -223,6 +225,12 @@ require dirname(__DIR__) . '/nghi-id-demo/app.php';
 5. Mở website mẫu, bấm đăng nhập rồi kiểm tra trang sản phẩm và lịch sử trong `/manager.php`. Nút đăng xuất của mẫu kết thúc phiên của website mẫu. Nếu phiên DIEPTHAO ID còn hiệu lực, bấm đăng nhập lại để thử SSO.
 
 ## Kiểm tra và vận hành
+
+### Áp dụng chính sách bảo mật trên cPanel
+
+Sau khi đã triển khai ID và website mẫu, chạy `bash deploy-security.sh` từ thư mục kho mã. Script dành cho bố cục cPanel ở trên, với demo riêng trong `$HOME/nghi-id-demo`, document root `$HOME/login-demo.diepthao.net` và module OIDC `v6.4.6`. Script kiểm tra đúng phiên bản trước khi chỉnh mã upstream. Hãy rà soát lại bản chỉnh và chạy kiểm thử trên môi trường thử khi nâng cấp module. Với bản cài dùng riêng máy chủ ID, áp dụng các phần tương ứng cho máy chủ đó.
+
+Cấu hình sau triển khai chỉ nhận Authorization Code và PKCE S256 trên luồng cấp quyền. HSTS có hiệu lực trên từng tên miền đã cấu hình HTTPS. Khi đổi mật khẩu, khóa tài khoản, thay đổi 2FA hoặc chọn **Đăng xuất khỏi mọi phiên**, DIEPTHAO ID vô hiệu hóa phiên SSO cũ và đánh dấu các mã, access token và refresh token của tài khoản là đã thu hồi. Website mẫu kiểm tra UserInfo ở mỗi lần truy cập trang được bảo vệ. Các sản phẩm muốn kết thúc phiên riêng theo chính sách tập trung cần triển khai bước kiểm tra này.
 
 | Kiểm tra | Kết quả mong đợi |
 | --- | --- |
