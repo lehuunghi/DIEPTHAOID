@@ -1,0 +1,127 @@
+:root {
+  --dt-font: 'Be Vietnam Pro', system-ui, sans-serif;
+  --dt-ink: #191b1a;
+  --dt-muted: #5e625f;
+  --dt-accent: #176653;
+  --dt-line: #d9dedb;
+  --dt-canvas: #fff;
+  --dt-button: #1d2521;
+}
+
+html, body, button, input, select, textarea { font-family: var(--dt-font); }
+body { color: var(--dt-ink); }
+a { color: var(--dt-accent); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid #3d8c78;
+  outline-offset: 3px;
+}
+
+#footer { background: transparent; border: 0; box-shadow: none; }
+.diepthao-footer {
+  display: block;
+  padding: 12px 10px;
+  text-align: center;
+  color: var(--dt-muted);
+  font-size: .78rem;
+}
+
+body[id="core:loginuserpass"], body#diepthao-login {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--dt-canvas);
+}
+
+body[id="core:loginuserpass"] #content {
+  padding: clamp(30px, 10vh, 112px) 20px 26px;
+}
+body[id="core:loginuserpass"] #content > .wrap {
+  width: 100%;
+  max-width: 390px;
+  margin-inline: auto;
+}
+body[id="core:loginuserpass"] #portalcontent, .diepthao-bridge {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+body[id="core:loginuserpass"] #portalcontent h1, .diepthao-bridge h1 {
+  margin: 0 0 10px;
+  color: var(--dt-ink);
+  font-size: clamp(1.9rem, 5vw, 2.35rem);
+  line-height: 1.19;
+  letter-spacing: -.055em;
+  font-weight: 700;
+  text-align: center;
+}
+body[id="core:loginuserpass"] #portalcontent p {
+  color: var(--dt-muted);
+  line-height: 1.6;
+}
+body[id="core:loginuserpass"] #portalcontent h1 + p {
+  margin: 0 0 28px;
+  text-align: center;
+}
+body[id="core:loginuserpass"] #portalcontent .center-form,
+body[id="core:loginuserpass"] #f {
+  max-width: none;
+  width: 100%;
+  margin-inline: 0;
+  text-align: left;
+}
+body[id="core:loginuserpass"] #f .pure-control-group {
+  display: block;
+  text-align: left;
+  margin: 0 0 16px;
+}
+body[id="core:loginuserpass"] #f .pure-control-group label {
+  display: block;
+  text-align: left;
+  width: auto;
+  margin: 0 0 6px;
+  color: var(--dt-ink);
+  font-size: .9rem;
+  font-weight: 600;
+}
+body[id="core:loginuserpass"] #f input[type="text"],
+body[id="core:loginuserpass"] #f input[type="password"] {
+  width: 100%;
+  max-width: none;
+  min-height: 49px;
+  padding: .7rem .9rem;
+  border: 1px solid #c4ccc7;
+  border-radius: .7rem;
+  background: var(--dt-canvas);
+  color: var(--dt-ink);
+  box-shadow: none;
+  font-size: 1rem;
+}
+.login-mfa { margin: 0 0 16px; color: var(--dt-accent); }
+.login-mfa summary { cursor: pointer; font-size: .87rem; }
+body[id="core:loginuserpass"] #f .login-mfa .pure-control-group { margin: 9px 0 0; }
+body[id="core:loginuserpass"] #f #submit_button, .diepthao-button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: .76rem 1rem;
+  border: 1px solid var(--dt-button);
+  border-radius: .7rem;
+  background: var(--dt-button);
+  color: #fff;
+  text-decoration: none;
+  text-align: center;
+  box-shadow: none;
+  font-weight: 600;
+}
+body[id="core:loginuserpass"] #f #submit_button:hover,
+.diepthao-button:hover { background: #36463e; }
+body[id="core:loginuserpass"] #portalcontent > .pure-form-message,
+body[id="core:loginuserpass"] #portalcontent > br:has(~ .pure-form-message) { display: none; }
+.diepthao-bridge { width: min(100% - 40px, 390px); margin: 14vh auto 0; }
+.diepthao-bridge .diepthao-button { margin-top: 20px; }
+
+@media (max-width: 520px) {
+  body[id="core:loginuserpass"] #content { padding-top: clamp(25px, 6vh, 58px); }
+}
