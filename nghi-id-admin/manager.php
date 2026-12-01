@@ -28,6 +28,7 @@ if (!$account->verified($profile, $attributes)) {
     header('Location: ' . $auth->getLogoutURL($url), true, 303);
     exit;
 }
+SimpleSAML\Module\diepthao\Auth\Source\PasswordSource::watchLogout($attributes);
 
 function h(string $value): string
 {
@@ -55,13 +56,15 @@ if (!is_string($csrf)) {
 
 $codes = [];
 $pending = $session->getData($scope, 'setup');
+$verifiedEmail = $account->security->verifiedEmail($uid);
+$currentSid = $attributes['diepthao_device_session'][0] ?? null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!hash_equals($csrf, NghiAdminStore::field($_POST, 'csrf'))) {
         http_response_code(403);
         exit('Phiên thao tác đã hết hạn. Hãy tải lại trang.');
     }
     $action = NghiAdminStore::field($_POST, 'action');
-    $anchor = $action === 'profile' ? '#ho-so' : '#bao-mat';
+    $anchor = match ($action) { 'profile', 'verify_email' => '#ho-so', 'revoke_one' => '#phien', default => '#bao-mat' };
     $bucket = 'account:' . $uid;
     $ok = false;
     try {
@@ -75,6 +78,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'profile':
                 $account->updateProfile($uid, $_POST);
                 $message = 'Đã cập nhật hồ sơ.';
+                $email = NghiAdminStore::field($_POST, 'email');
+                if ($email !== ($profile['email'] ?? '')) {
+                    $account->security->event($uid, 'email.changed', true, $verifiedEmail);
+                    if ($email !== '' && $email !== $verifiedEmail) {
+                        $account->security->issueEmailLink($uid, 'verify', $email);
+                        $message = 'Đã lưu hồ sơ. Hãy mở email để xác minh địa chỉ mới.';
+                    }
+                }
+                break;
+            case 'verify_email':
+                $email = $profile['email'] ?? '';
+                if ($email === '' || $email === $verifiedEmail) {
+                    throw new DomainException('Chưa có địa chỉ cần xác minh.');
+                }
+                $account->security->issueEmailLink($uid, 'verify', $email);
+                $message = 'Yêu cầu gửi thư xác minh đã được ghi nhận.';
                 break;
             case 'setup':
                 if ($profile['generation'] !== null) {
@@ -104,6 +123,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $account->revokeSessions($uid);
                 $message = 'Đã thu hồi toàn bộ phiên đăng nhập.';
                 break;
+            case 'revoke_one':
+                $account->security->revokeSession($uid, NghiAdminStore::field($_POST, 'sid'));
+                $message = 'Đã thu hồi phiên đăng nhập.';
+                break;
             default:
                 throw new DomainException('Thao tác không hợp lệ.');
         }
@@ -126,6 +149,8 @@ $flash = $session->getData($scope, 'flash');
 $session->setData($scope, 'flash', null, 1);
 $logout = $auth->getLogoutURL('https://id.diepthao.net/login');
 $history = $codes ? [] : $account->history($uid);
+$devices = $codes ? [] : $account->security->sessions($uid);
+$events = $codes ? [] : $account->security->events($uid);
 $admin = $store->admin($uid);
 $zone = new DateTimeZone('Asia/Ho_Chi_Minh');
 ?>
@@ -142,7 +167,7 @@ $zone = new DateTimeZone('Asia/Ho_Chi_Minh');
 <aside class="sidebar">
     <a class="brand" href="/manager.php">Tài khoản DIEPTHAO</a>
     <?php if (!$codes): ?>
-    <nav aria-label="Tài khoản"><a href="#lich-su">Lịch sử đăng nhập</a><a href="#ho-so">Hồ sơ</a><a href="#bao-mat">Bảo mật</a><a href="#tich-hop">Hướng dẫn tích hợp</a>
+    <nav aria-label="Tài khoản"><a href="#lich-su">Lịch sử đăng nhập</a><a href="#ho-so">Hồ sơ</a><a href="#bao-mat">Bảo mật</a><a href="#phien">Phiên đăng nhập</a><a href="#nhat-ky-bao-mat">Nhật ký bảo mật</a><a href="#tich-hop">Hướng dẫn tích hợp</a>
         <?php if ($admin): ?><a href="/admin/">Quản trị</a><?php endif; ?>
     </nav>
     <?php endif; ?>
@@ -170,11 +195,38 @@ $zone = new DateTimeZone('Asia/Ho_Chi_Minh');
         </tbody></table></div>
     </section>
     <section class="panel" id="ho-so"><h2>Hồ sơ</h2>
+        <?php if ($verifiedEmail !== null): ?><p>Email khôi phục đã xác minh <strong><?=h($verifiedEmail)?></strong></p><?php endif; ?>
         <form class="form-grid" method="post"><?php formStart($csrf, 'profile'); ?>
             <label>Tên đăng nhập<input type="text" name="username" autocomplete="username" required minlength="3" maxlength="64" pattern="[a-z0-9][a-z0-9._\-]{2,63}" value="<?=h($profile['username'])?>"></label>
             <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" value="<?=h($profile['email'] ?? '')?>"></label>
             <?php currentPassword(); ?><div class="full"><button>Lưu hồ sơ</button></div>
         </form>
+        <?php if (($profile['email'] ?? '') !== '' && $profile['email'] !== $verifiedEmail): ?>
+        <details class="nested"><summary>Gửi lại thư xác minh email</summary><form method="post" class="mini account-form">
+            <?php formStart($csrf, 'verify_email'); currentPassword(); ?><button>Gửi thư xác minh</button>
+        </form></details>
+        <?php endif; ?>
+    </section>
+    <section class="panel" id="phien"><h2>Phiên đăng nhập</h2>
+        <?php if ($currentSid === null): ?><p>Hãy đăng xuất và đăng nhập lại để đưa trình duyệt này vào danh sách.</p><?php endif; ?>
+        <div class="table"><table><thead><tr><th scope="col">Trình duyệt</th><th scope="col">Bắt đầu</th><th scope="col">Hoạt động gần nhất tại DIEPTHAO</th><th scope="col">Thao tác</th></tr></thead><tbody>
+        <?php foreach ($devices as $device): ?>
+        <tr><td><?=h($device['agent'])?><?php if ($currentSid === $device['sid']): ?><small>Phiên hiện tại</small><?php endif; ?></td>
+            <td><?=gmdate('d/m/Y H:i', $device['created_at'] + 25200)?></td><td><?=gmdate('d/m/Y H:i', $device['last_seen'] + 25200)?></td>
+            <td><details><summary>Đăng xuất phiên này</summary><form method="post" class="mini">
+                <?php formStart($csrf, 'revoke_one'); currentPassword(); ?>
+                <input type="hidden" name="sid" value="<?=h($device['sid'])?>"><button>Thu hồi phiên</button>
+            </form></details></td></tr>
+        <?php endforeach; if (!$devices): ?><tr><td colspan="4">Chưa có phiên được theo dõi.</td></tr><?php endif; ?>
+        </tbody></table></div>
+    </section>
+    <section class="panel" id="nhat-ky-bao-mat"><h2>Nhật ký bảo mật</h2>
+        <p class="muted">20 sự kiện gần nhất theo giờ Việt Nam.</p>
+        <div class="table"><table><thead><tr><th scope="col">Sự kiện</th><th scope="col">Trình duyệt</th><th scope="col">Thời gian</th></tr></thead><tbody>
+        <?php foreach ($events as $row): ?>
+        <tr><td><?=h(DiepthaoSecurity::EVENTS[$row['event']] ?? $row['event'])?></td><td><?=h($row['agent'])?></td><td><?=gmdate('d/m/Y H:i:s', $row['happened_at'] + 25200)?></td></tr>
+        <?php endforeach; if (!$events): ?><tr><td colspan="3">Chưa ghi nhận sự kiện bảo mật.</td></tr><?php endif; ?>
+        </tbody></table></div>
     </section>
     <section class="panel" id="bao-mat"><h2>Bảo mật</h2>
         <?php if ($admin && $profile['generation'] === null): ?>

@@ -35,6 +35,7 @@ if ($profile['generation'] === null) {
     header('Location: /manager.php?require_2fa=1#bao-mat', true, 303);
     exit;
 }
+SimpleSAML\Module\diepthao\Auth\Source\PasswordSource::watchLogout($attributes);
 
 function h(string|int|null $value): string
 {
@@ -64,7 +65,7 @@ function urlLines(?string $value): string
 }
 
 $tabs = ['home' => 'Tổng quan', 'users' => 'Tài khoản', 'clients' => 'Sản phẩm OIDC',
-    'audit' => 'Nhật ký', 'integration' => 'Tích hợp'];
+    'audit' => 'Nhật ký', 'security' => 'Nhật ký bảo mật', 'integration' => 'Tích hợp'];
 $labels = ['admin.grant' => 'Cấp quyền quản trị', 'user.create' => 'Thêm tài khoản',
     'user.update' => 'Sửa tài khoản', 'user.password' => 'Đặt lại mật khẩu', 'user.password.self' => 'Tự đổi mật khẩu',
     'user.toggle' => 'Đổi trạng thái tài khoản', 'client.create' => 'Đăng ký sản phẩm',
@@ -87,6 +88,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = NghiAdminStore::field($_POST, 'action');
     try {
         $issued = $store->change($admin, $action, $_POST);
+        $target = NghiAdminStore::field($_POST, 'id');
+        if ($action === 'user.password') {
+            $account->security->event($target, 'password.changed', true);
+        } elseif ($action === 'user.toggle' && !$account->profile($target)) {
+            $account->security->event($target, 'user.disabled', true);
+        }
         $flash = ['message' => $labels[$action] . ' thành công.', 'issued' => $issued, 'ok' => true];
     } catch (DomainException $error) {
         $flash = ['message' => $error->getMessage(), 'ok' => false];
@@ -124,6 +131,8 @@ if ($view === 'users') {
     $rows = $store->query(
         "SELECT happened_at, actor, action, target FROM nghi_admin_audit ORDER BY id DESC LIMIT 21 OFFSET $offset"
     )->fetchAll();
+} elseif ($view === 'security') {
+    $rows = $account->security->events(null, $offset);
 }
 $hasNext = count($rows) > 20;
 $rows = array_slice($rows, 0, 20);
@@ -260,9 +269,18 @@ $logout = $auth->getLogoutURL($issuer . '/');
 </tbody></table></div></section>
 <?php endif; ?>
 
+<?php if ($view === 'security'): ?>
+<section class="panel"><h2>Các sự kiện xác thực và bảo vệ tài khoản</h2>
+<div class="table"><table><thead><tr><th scope="col">Thời gian (UTC+7)</th><th scope="col">Tài khoản</th><th scope="col">Sự kiện</th><th scope="col">Trình duyệt</th></tr></thead><tbody>
+<?php foreach ($rows as $row): ?>
+<tr><td><?=gmdate('d/m/Y H:i:s', $row['happened_at'] + 25200)?></td><td><?=h($row['username'] ?? 'Không xác định')?></td><td><?=h(DiepthaoSecurity::EVENTS[$row['event']] ?? $row['event'])?></td><td><?=h($row['agent'])?></td></tr>
+<?php endforeach; if (!$rows): ?><tr><td colspan="4">Chưa ghi nhận sự kiện bảo mật.</td></tr><?php endif; ?>
+</tbody></table></div></section>
+<?php endif; ?>
+
 <?php if ($view === 'integration') require __DIR__ . '/integration-guide.php'; ?>
 
-<?php if (in_array($view, ['users','clients','audit'], true) && ($page > 1 || $hasNext)): ?>
+<?php if (in_array($view, ['users','clients','audit','security'], true) && ($page > 1 || $hasNext)): ?>
 <nav class="pagination" aria-label="Phân trang">
 <?php if ($page > 1): ?><a href="?<?=h(http_build_query(['view'=>$view,'q'=>$search,'page'=>$page-1]))?>">Trang trước</a><?php endif; ?>
 <span>Trang <?=h($page)?></span>

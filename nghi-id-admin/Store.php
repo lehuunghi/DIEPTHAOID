@@ -75,6 +75,8 @@ final class NghiAdminStore
     // Call inside the transaction that changes the account or its credentials.
     public function revokeUserSessions(string $uid): void
     {
+        $this->query('UPDATE diepthao_device_session SET revoked_at = ? WHERE uid = ? AND revoked_at IS NULL', [time(), $uid]);
+        $this->query("DELETE FROM diepthao_email_token WHERE uid = ? AND purpose = 'reset'", [$uid]);
         $this->query('INSERT INTO diepthao_session_version (uid, version) VALUES (?, ?)
             ON CONFLICT(uid) DO UPDATE SET version = excluded.version', [$uid, bin2hex(random_bytes(16))]);
         $this->query('UPDATE oidc_refresh_token SET is_revoked = 1 WHERE is_revoked = 0 AND access_token_id IN

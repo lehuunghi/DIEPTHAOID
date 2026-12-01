@@ -52,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = $ok ? 'Đã cập nhật mật khẩu.' : 'Mật khẩu hiện tại không đúng hoặc tài khoản đã thay đổi.';
             if ($ok) {
                 $account->clearAttempts($bucket);
+                $account->security->event($uid, 'password.changed', true);
             }
         } catch (DomainException $error) {
             $message = $error->getMessage();

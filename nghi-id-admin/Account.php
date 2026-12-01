@@ -1,9 +1,16 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/Security.php';
+
 final class DiepthaoAccount
 {
-    public function __construct(public readonly NghiAdminStore $store, private readonly string $keyFile) {}
+    public readonly DiepthaoSecurity $security;
+
+    public function __construct(public readonly NghiAdminStore $store, private readonly string $keyFile)
+    {
+        $this->security = new DiepthaoSecurity($store, $keyFile);
+    }
 
     public function migrate(): void
     {
@@ -24,6 +31,7 @@ final class DiepthaoAccount
         CREATE TABLE IF NOT EXISTS diepthao_attempts (
             bucket TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL
         )');
+        $this->security->migrate();
     }
 
     public function profile(string $uid): array|false
@@ -36,8 +44,11 @@ final class DiepthaoAccount
 
     public function verified(array $profile, array $attributes): bool
     {
+        $sid = $attributes['diepthao_device_session'][0] ?? null;
+        $uid = $attributes['uid'][0] ?? null;
         return ($profile['session_version'] ?? null) === ($attributes['diepthao_session'][0] ?? null)
-            && ($profile['generation'] === null || $profile['generation'] === ($attributes['diepthao_mfa'][0] ?? null));
+            && ($profile['generation'] === null || $profile['generation'] === ($attributes['diepthao_mfa'][0] ?? null))
+            && ($sid === null || (is_string($uid) && is_string($sid) && $this->security->sessionIsCurrent($uid, $sid)));
     }
 
     public function revokeSessions(string $uid): void
@@ -45,6 +56,7 @@ final class DiepthaoAccount
         $this->store->db->beginTransaction();
         try {
             $this->store->revokeUserSessions($uid);
+            $this->security->event($uid, 'session.all_revoked', true);
             $this->store->db->commit();
         } catch (Throwable $error) {
             $this->store->db->rollBack();
@@ -79,6 +91,10 @@ final class DiepthaoAccount
             }
             $this->store->query('INSERT INTO diepthao_profile (uid, email) VALUES (?, ?)
                 ON CONFLICT(uid) DO UPDATE SET email = excluded.email', [$uid, $email]);
+            if ($email === '') {
+                $this->store->query('DELETE FROM diepthao_verified_email WHERE uid = ?', [$uid]);
+                $this->store->query('DELETE FROM diepthao_email_token WHERE uid = ?', [$uid]);
+            }
             $this->store->db->commit();
         } catch (Throwable $error) {
             $this->store->db->rollBack();
@@ -181,6 +197,7 @@ final class DiepthaoAccount
                 $this->store->query('INSERT INTO diepthao_recovery VALUES (?, ?)', [$uid, hash('sha256', $code)]);
             }
             $this->store->revokeUserSessions($uid);
+            $this->security->event($uid, 'mfa.enabled', true);
             $this->store->db->commit();
             return $codes;
         } catch (Throwable $error) {
@@ -197,6 +214,7 @@ final class DiepthaoAccount
                 throw new DomainException('Trạng thái 2FA đã thay đổi. Hãy tải lại trang.');
             }
             $this->store->revokeUserSessions($uid);
+            $this->security->event($uid, 'mfa.disabled', true);
             $this->store->db->commit();
         } catch (Throwable $error) {
             $this->store->db->rollBack();

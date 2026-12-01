@@ -16,6 +16,7 @@ Dịch vụ đăng nhập một lần (SSO) cho nhiều website, sử dụng PHP
 - Quản trị tài khoản, đăng ký client OIDC, quản lý URL callback, xoay vòng Client secret và xem nhật ký thao tác.
 - Tích hợp sản phẩm bằng Authorization Code và PKCE S256. Website mẫu minh họa luồng chuyển hướng toàn trang.
 - Trang quản trị yêu cầu 2FA. Mật khẩu mới có ít nhất 15 ký tự. Người dùng có thể thu hồi toàn bộ phiên tại **Tài khoản DIEPTHAO → Bảo mật**.
+- Xác minh email và đặt lại mật khẩu bằng liên kết dùng một lần. Người dùng xem và thu hồi từng phiên đăng nhập, xem nhật ký bảo mật và nhận email khi có thay đổi quan trọng.
 
 ## Bố cục mã nguồn
 
@@ -26,6 +27,7 @@ Dịch vụ đăng nhập một lần (SSO) cho nhiều website, sử dụng PHP
 | [`nghi-id-demo/`](nghi-id-demo/) | Ứng dụng PHP mẫu đóng vai trò OIDC client |
 | [`deploy-account.sh`](deploy-account.sh) | Triển khai lớp tài khoản trên bản cài SimpleSAMLphp đã chuẩn bị và kiểm tra trang đăng nhập |
 | [`deploy-security.sh`](deploy-security.sh) | Áp dụng và xác minh chính sách PKCE S256, HSTS và thu hồi phiên trên bản triển khai cPanel có website mẫu |
+| [`deploy-workflows.sh`](deploy-workflows.sh) | Triển khai xác minh email, khôi phục mật khẩu, theo dõi từng phiên và nhật ký bảo mật |
 
 ## Cài đặt trên cPanel
 
@@ -231,6 +233,22 @@ require dirname(__DIR__) . '/nghi-id-demo/app.php';
 Sau khi đã triển khai ID và website mẫu, chạy `bash deploy-security.sh` từ thư mục kho mã. Script dành cho bố cục cPanel ở trên, với demo riêng trong `$HOME/nghi-id-demo`, document root `$HOME/login-demo.diepthao.net` và module OIDC `v6.4.6`. Script kiểm tra đúng phiên bản trước khi chỉnh mã upstream. Hãy rà soát lại bản chỉnh và chạy kiểm thử trên môi trường thử khi nâng cấp module. Với bản cài dùng riêng máy chủ ID, áp dụng các phần tương ứng cho máy chủ đó.
 
 Cấu hình sau triển khai chỉ nhận Authorization Code và PKCE S256 trên luồng cấp quyền. HSTS có hiệu lực trên từng tên miền đã cấu hình HTTPS. Khi đổi mật khẩu, khóa tài khoản, thay đổi 2FA hoặc chọn **Đăng xuất khỏi mọi phiên**, DIEPTHAO ID vô hiệu hóa phiên SSO cũ và đánh dấu các mã, access token và refresh token của tài khoản là đã thu hồi. Website mẫu kiểm tra UserInfo ở mỗi lần truy cập trang được bảo vệ. Các sản phẩm muốn kết thúc phiên riêng theo chính sách tập trung cần triển khai bước kiểm tra này.
+
+### Email, phiên đăng nhập và nhật ký bảo mật
+
+Sau khi triển khai lớp tài khoản và áp dụng chính sách OIDC, chạy `bash deploy-workflows.sh`. Script này chỉ cần tên miền ID, không cần website demo. Bản chỉnh tích hợp với module OIDC `v6.4.6`. Khi nâng module, kiểm tra lại điểm gắn mã cấp quyền với phiên trước khi đưa vào sử dụng.
+
+1. **Gửi thư.** Đặt địa chỉ gửi hợp lệ trong `$HOME/nghi-id-ssp/private-data/security-mail.php`. File trả về mảng PHP, ví dụ `<?php return ['from' => 'no-reply@diepthao.net'];`. Hosting cần hỗ trợ PHP `mail()` và dịch vụ gửi thư cho tên miền đã cấu hình. Kiểm tra SPF, DKIM và thư rác khi thử với hộp thư bạn quản lý.
+2. **Cron.** Trong cPanel, tạo tác vụ mỗi phút và thay `/usr/local/bin/php` nếu máy chủ dùng PHP CLI ở đường dẫn khác. Chỉ đăng ký một Cron cho bộ gửi thư.
+
+   ```bash
+   /usr/local/bin/php "$HOME/nghi-id-ssp/admin-panel/deliver-security-mail.php" >> "$HOME/nghi-id-ssp/private-data/mail-worker.log" 2>&1
+   ```
+
+3. **Xác minh.** Trong **Tài khoản → Hồ sơ**, lưu email và xác nhận qua liên kết trong thư. Có thể yêu cầu gửi lại nếu ở trạng thái chờ xác minh. Địa chỉ đã xác minh trước đó vẫn là địa chỉ khôi phục cho đến khi xác minh địa chỉ mới. Xóa email khỏi hồ sơ sẽ tắt địa chỉ khôi phục. Liên kết xác minh hết hạn sau 60 phút.
+4. **Đặt lại mật khẩu.** Mở `/khoi-phuc.php`, nhập tên đăng nhập và email đã xác minh. Liên kết có hiệu lực 20 phút và dùng một lần. Tài khoản bật 2FA cần thêm mã xác thực hoặc mã dự phòng. Sau khi đổi mật khẩu, đăng nhập lại bằng mật khẩu mới. Các phiên đã cấp bị thu hồi.
+5. **Phiên.** Trong **Tài khoản → Phiên đăng nhập**, xem trình duyệt, thời gian bắt đầu và hoạt động gần nhất tại máy chủ ID. Chọn phiên cần thu hồi và xác nhận bằng mật khẩu hiện tại. Phiên có trước lần cập nhật xuất hiện sau khi người dùng đăng nhập lại. Token OIDC gắn với phiên bị thu hồi không còn hợp lệ tại UserInfo. Website tích hợp cần xác minh trạng thái token để kết thúc phiên riêng của mình.
+6. **Nhật ký.** Người dùng xem sự kiện của mình trong **Tài khoản → Nhật ký bảo mật**. Quản trị viên xem đăng nhập thất bại, xác minh email, thay đổi mật khẩu, thay đổi 2FA và thu hồi phiên trong **Quản trị → Nhật ký bảo mật**. Các cảnh báo quan trọng được đưa vào hàng đợi gửi tới email đã xác minh. Cron xóa nhật ký bảo mật cũ hơn 90 ngày.
 
 | Kiểm tra | Kết quả mong đợi |
 | --- | --- |

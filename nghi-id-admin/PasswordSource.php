@@ -24,7 +24,54 @@ final class PasswordSource extends SQL2
         }
         $account = self::account();
         $profile = $account->profile($uid);
-        return $profile && $account->verified($profile, $attributes);
+        if (!$profile || !$account->verified($profile, $attributes)) {
+            return false;
+        }
+        self::watchLogout($attributes);
+        return true;
+    }
+
+    public static function watchLogout(array $attributes): void
+    {
+        $sid = $attributes['diepthao_device_session'][0] ?? null;
+        if (!is_string($sid)) {
+            return;
+        }
+        $session = \SimpleSAML\Session::getSessionFromRequest();
+        if (!$session->getData('diepthao-device', $sid)) {
+            $session->registerLogoutHandler('nghi-users', self::class, 'onLogout');
+            $session->setData('diepthao-device', $sid, true, \SimpleSAML\Session::DATA_TIMEOUT_SESSION_END);
+        }
+    }
+
+    public static function onLogout(): void
+    {
+        $session = \SimpleSAML\Session::getSessionFromRequest();
+        $attributes = $session->getAuthData('nghi-users', 'Attributes');
+        $uid = $attributes['uid'][0] ?? null;
+        $sid = $attributes['diepthao_device_session'][0] ?? null;
+        if (is_string($uid) && is_string($sid)) {
+            try {
+                self::account()->security->revokeSession($uid, $sid, false);
+            } catch (\DomainException) {
+                // The session was already revoked.
+            } catch (\Throwable $error) {
+                error_log('DIEPTHAO logout event failed: ' . $error::class);
+            }
+        }
+    }
+
+    public static function bindOidcCode(string $uid, string $code): void
+    {
+        $auth = new \SimpleSAML\Auth\Simple('nghi-users');
+        if (!$auth->isAuthenticated()) {
+            return;
+        }
+        $attributes = $auth->getAttributes();
+        $sid = $attributes['diepthao_device_session'][0] ?? null;
+        if (is_string($sid) && ($attributes['uid'][0] ?? null) === $uid) {
+            self::account()->security->bindOidcCode($uid, $sid, $code);
+        }
     }
 
     protected function login(string $username, #[\SensitiveParameter] string $password): array
@@ -44,7 +91,12 @@ final class PasswordSource extends SQL2
             throw new Error('WRONGUSERPASS');
         }
 
-        $attributes = parent::login($username, $password);
+        try {
+            $attributes = parent::login($username, $password);
+        } catch (Error $error) {
+            $account->security->event($before ? $before['uid'] : null, 'login.failed');
+            throw $error;
+        }
         $uid = $attributes['uid'][0] ?? null;
         $profile = is_string($uid) ? $account->profile($uid) : false;
         if (!$profile || !$before || $before['uid'] !== $uid || $before['version'] !== $profile['session_version']) {
@@ -55,11 +107,13 @@ final class PasswordSource extends SQL2
             $code = \NghiAdminStore::field($_POST, 'diepthao_code');
             $mfaBucket = 'mfa:' . $uid;
             if ($code === '' || !$account->countAttempt($mfaBucket, 300, 8) || !$account->verifyMfa($uid, $generation, $code)) {
+                $account->security->event($uid, 'login.mfa_failed');
                 throw new Error('WRONGUSERPASS');
             }
             $account->clearAttempts($mfaBucket);
             $attributes['diepthao_mfa'] = [$generation];
         }
+        $attributes['diepthao_device_session'] = [$account->security->openSession($uid)];
         if ($profile['session_version'] !== null) {
             $attributes['diepthao_session'] = [$profile['session_version']];
         }

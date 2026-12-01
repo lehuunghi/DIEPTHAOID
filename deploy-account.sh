@@ -45,7 +45,8 @@ field = '''<details class="login-mfa">
                 </div>
             </details>
             '''
-(stage / 'loginuserpass.twig').write_text(replace_once(template, submit, field + submit))
+template = replace_once(template, submit, field + submit)
+(stage / 'loginuserpass.twig').write_text(replace_once(template, '</form>', '</form>\n        <p><a href="/khoi-phuc.php">Khôi phục mật khẩu</a></p>'))
 (stage / 'old-route.php').write_text("<?php\nheader('Location: /manager.php', true, 302);\nexit;\n")
 PY
 
@@ -55,25 +56,26 @@ chmod 600 "$private/mfa.key"
 php -r 'require $argv[1]."/nghi-id-admin/Store.php"; require $argv[1]."/nghi-id-admin/Account.php"; $a=new DiepthaoAccount(new NghiAdminStore($argv[2]."/nghi.sqlite"),$argv[2]."/mfa.key"); $a->migrate();' "$src" "$private"
 
 sources=(
-    "$src/nghi-id-admin/Store.php" "$src/nghi-id-admin/Account.php" "$src/nghi-id-admin/index.php"
+    "$src/nghi-id-admin/Security.php" "$src/nghi-id-admin/Store.php" "$src/nghi-id-admin/Account.php" "$src/nghi-id-admin/index.php"
     "$src/nghi-id-admin/admin.css" "$src/nghi-id-admin/manager.php" "$src/nghi-id-admin/change-password.php"
     "$src/diepthao-login-theme/login.php" "$src/diepthao-login-theme/assets/theme.css" "$src/diepthao-login-theme/assets/login.js"
     "$src/diepthao-login-theme/theme/_head.twig" "$src/diepthao-login-theme/theme/_header.twig" "$stage/loginuserpass.twig"
     "$src/nghi-id-admin/PasswordSource.php" "$src/nghi-id-admin/RecordSignIn.php"
     "$stage/authsources.php" "$stage/module_oidc.php" "$stage/old-route.php"
-    "$src/nghi-id-admin/integration-guide.php"
+    "$src/nghi-id-admin/integration-guide.php" "$src/nghi-id-admin/recovery.php"
+    "$src/nghi-id-admin/deliver-security-mail.php"
 )
 module="$app/modules/diepthao"
 dest=(
-    "$app/admin-panel/Store.php" "$app/admin-panel/Account.php" "$app/admin-panel/index.php"
+    "$app/admin-panel/Security.php" "$app/admin-panel/Store.php" "$app/admin-panel/Account.php" "$app/admin-panel/index.php"
     "$web/admin/admin.css" "$web/manager.php" "$web/doi-mat-khau/index.php"
     "$web/diepthao-login.php" "$web/diepthao-assets/theme.css" "$web/diepthao-assets/login.js"
     "$module/themes/brand/default/_head.twig" "$module/themes/brand/default/_header.twig" "$module/themes/brand/core/loginuserpass.twig"
     "$module/src/Auth/Source/PasswordSource.php" "$module/src/Auth/Process/RecordSignIn.php"
     "$app/config/authsources.php" "$app/config/module_oidc.php" "$web/nghi.php"
-    "$app/admin-panel/integration-guide.php"
+    "$app/admin-panel/integration-guide.php" "$web/khoi-phuc.php" "$app/admin-panel/deliver-security-mail.php"
 )
-modes=(600 600 600 644 644 644 644 644 644 600 600 600 600 600 600 600 644 600)
+modes=(600 600 600 600 644 644 644 644 644 644 600 600 600 600 600 600 600 644 600 644 600)
 
 install -d -m 755 "$web/doi-mat-khau"
 install -d -m 700 "$module/themes/brand/core" "$module/src/Auth/Source" "$module/src/Auth/Process"

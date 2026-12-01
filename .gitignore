@@ -15,6 +15,7 @@ cert/
 config.php
 authsources.php
 module_oidc.php
+security-mail.php
 .htaccess
 auth.json
 .DS_Store
